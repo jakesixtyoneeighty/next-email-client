@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
@@ -25,13 +25,15 @@ test(
         .select()
         .from(mailboxes)
         .where(eq(mailboxes.email, 'ivar@sixtyoneeighty.com'));
+      const coverageTime = Date.parse('2026-12-15T20:00:00Z');
+      const cutoff = Date.parse('2026-12-16T06:00:00Z');
       const message: GetReceivingEmailResponseSuccess = {
         object: 'email',
         id: randomUUID(),
         from: 'Test Sender <sender@example.test>',
         to: ['ivar@sixtyoneeighty.com'],
         received_for: ['jake@sixtyoneeighty.com', 'jacob@sixtyoneeighty.dev'],
-        created_at: new Date().toISOString(),
+        created_at: '2026-12-15T19:00:00Z',
         subject: 'Jake private fixture',
         text: 'Only Jake can read this fixture',
         html: null,
@@ -42,7 +44,10 @@ test(
         message_id: randomUUID(),
         attachments: [],
       };
-      await Promise.all([receiveEmail(message), receiveEmail(message)]);
+      await Promise.all([
+        receiveEmail(message, coverageTime),
+        receiveEmail(message, coverageTime),
+      ]);
       const saved = await db
         .select()
         .from(receipts)
@@ -53,13 +58,73 @@ test(
         receiveEmail({ ...message, id: randomUUID(), received_for: [] }),
         /envelope/,
       );
-      await receiveEmail({
+      const ivarMessage = {
         ...message,
         id: randomUUID(),
         subject: 'Ivar private fixture',
         text: 'Only Ivar can read this fixture',
         received_for: ['ivar@sixtyoneeighty.com'],
-      });
+        created_at: '2026-12-14T02:34:59.999Z',
+      };
+      const deliveriesFor = (id: string) =>
+        db.select().from(receipts).where(eq(receipts.providerId, id));
+
+      await receiveEmail(ivarMessage, coverageTime);
+      assert.deepEqual(
+        (await deliveriesFor(ivarMessage.id)).map(
+          (receipt) => receipt.mailboxId,
+        ),
+        [ivar.id],
+      );
+      const coveredMessage = {
+        ...ivarMessage,
+        id: randomUUID(),
+        created_at: '2026-12-14T02:35:00.000Z',
+      };
+      await Promise.all([
+        receiveEmail(coveredMessage, coverageTime),
+        receiveEmail(coveredMessage, coverageTime),
+      ]);
+      const coveredDeliveries = await deliveriesFor(coveredMessage.id);
+      assert.equal(coveredDeliveries.length, 2);
+      assert.deepEqual(
+        new Set(coveredDeliveries.map((receipt) => receipt.mailboxId)),
+        new Set([ivar.id, jake.id]),
+      );
+      const [jakeCopy] = await db
+        .select({
+          recipientAddress: emails.recipientAddress,
+          body: emails.body,
+        })
+        .from(emails)
+        .innerJoin(threads, eq(threads.id, emails.threadId))
+        .where(
+          and(
+            eq(emails.providerId, coveredMessage.id),
+            eq(threads.mailboxId, jake.id),
+          ),
+        );
+      assert.ok(jakeCopy);
+      assert.equal(jakeCopy.recipientAddress, 'ivar@sixtyoneeighty.com');
+      assert.equal(jakeCopy.body, coveredMessage.text);
+
+      const deliveredToBoth = {
+        ...coveredMessage,
+        id: randomUUID(),
+        received_for: [
+          ...coveredMessage.received_for,
+          'jacob@sixtyoneeighty.dev',
+        ],
+      };
+      await receiveEmail(deliveredToBoth, coverageTime);
+      assert.equal((await deliveriesFor(deliveredToBoth.id)).length, 2);
+
+      const lateRetry = { ...coveredMessage, id: randomUUID() };
+      await receiveEmail(lateRetry, cutoff);
+      assert.deepEqual(
+        (await deliveriesFor(lateRetry.id)).map((receipt) => receipt.mailboxId),
+        [ivar.id],
+      );
       const htmlMessageId = randomUUID();
       await receiveEmail({
         ...message,

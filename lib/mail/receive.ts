@@ -13,7 +13,16 @@ import {
 } from '../db/schema';
 import { addressOf, destinationFor } from './routing';
 
-export async function receiveEmail(message: GetReceivingEmailResponseSuccess) {
+const coverageStartsAt = Date.parse('2026-12-14T02:35:00Z');
+// Midnight Central at the end of Tuesday, December 15.
+const coverageEndsAt = Date.parse('2026-12-16T06:00:00Z');
+const ivarAddress = 'ivar@sixtyoneeighty.com';
+const jakeAddress = 'jake@sixtyoneeighty.com';
+
+export async function receiveEmail(
+  message: GetReceivingEmailResponseSuccess,
+  processedAt = Date.now(),
+) {
   // SMTP envelope recipients are authoritative; To/Cc headers can be forged.
   if (!Array.isArray(message.received_for) || !message.received_for.length)
     throw new Error('Missing envelope recipients');
@@ -21,6 +30,18 @@ export async function receiveEmail(message: GetReceivingEmailResponseSuccess) {
   for (const recipient of message.received_for) {
     const destination = destinationFor(recipient);
     if (destination) destinations.set(destination, recipient);
+  }
+  const receivedAt = Date.parse(message.created_at);
+  const ivarRecipient = destinations.get(ivarAddress);
+  if (
+    ivarRecipient &&
+    !destinations.has(jakeAddress) &&
+    receivedAt >= coverageStartsAt &&
+    receivedAt < coverageEndsAt &&
+    processedAt >= coverageStartsAt &&
+    processedAt < coverageEndsAt
+  ) {
+    destinations.set(jakeAddress, ivarRecipient);
   }
   const senderAddress = addressOf(message.from) || 'unknown@invalid.example';
   const senderName = message.from.includes('<')

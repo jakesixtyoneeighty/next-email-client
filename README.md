@@ -1,6 +1,6 @@
 # sixtyoneeighty Mail
 
-Private mail for Jake and Ivar, built with Next.js 16.4.2, React 19.3.1, Better Auth, Postgres, Drizzle, and Resend. The interface uses the supplied black, white, and red sixtyoneeighty artwork.
+Private mail for Jake and Ivar, built with Next.js 16.4.6, React 19.3.1, Better Auth, Postgres, Drizzle, and Resend. The interface uses the supplied black, white, and red sixtyoneeighty artwork.
 
 Production: https://mail.sixtyoneeighty.dev
 

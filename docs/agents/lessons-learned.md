@@ -1,0 +1,5 @@
+# Lessons learned
+
+- A Resend retry can process the same message more than once, and one SMTP envelope can contain multiple aliases for the same inbox. Normalize recipients to mailbox destinations before writing and claim one receipt per provider ID and mailbox in the same transaction as the inbox write. The [mail integration test](../../tests/mail.integration.test.ts) verifies both cases.
+- Vercel CLI project inspection can report a missing link when the stored team differs from the team that owns the project. Inspect the named project in the owning scope and confirm the live alias resolves to it before deploying. The expected production domain is in the [README](../../README.md).
+- `vercel curl` against a protected deployment can create a persistent automation bypass credential when the project has none. Use an existing authorized access method for protected checks. If the CLI creates a credential for a check, revoke that specific credential and verify project protection afterward. See the [Vercel curl reference](https://vercel.com/docs/cli/curl).

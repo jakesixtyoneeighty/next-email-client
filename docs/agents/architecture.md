@@ -1,0 +1,7 @@
+# Architecture
+
+The app provides private mailboxes. The [root layout](../../app/layout.tsx) sets up the shared shell, and the [folder page](<../../app/(mail)/f/%5Bname%5D/page.tsx>) reads mailbox-scoped threads through [the query layer](../../lib/db/queries.ts). [Session resolution](../../lib/session.ts) maps a Better Auth session to its provisioned mailbox. [Auth configuration](../../lib/auth.ts) owns sign-in, recovery and passkeys.
+
+The [Resend webhook](../../app/api/webhooks/resend/route.ts) verifies the signature, fetches the inbound message, and passes it to [delivery](../../lib/mail/receive.ts). [Routing](../../lib/mail/routing.ts) derives the mailbox from SMTP envelope recipients. Delivery claims a unique receipt for each provider message and mailbox, then saves the corresponding thread, email and Inbox folder assignment in the same transaction. The December 2026 coverage rule in delivery adds an inbox copy during its bounded window and reuses those same receipts. [Outbound delivery](../../lib/mail/send.ts) sends via Resend and uses a durable outbox for retries.
+
+[The schema](../../lib/db/schema.ts) defines the app's dedicated `mail` schema. [The migration runner](../../lib/db/migrate.ts) applies [mail migrations](../../lib/db/mail-migrations) and records them in the separate `mail_migrations` schema. The [README](../../README.md#receiving-and-sending) documents the Resend webhook and Vercel production configuration. The `build` script runs `next build`. Database migrations run through a separate command.
